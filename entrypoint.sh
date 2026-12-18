@@ -89,4 +89,4 @@ python3 -c "import model_registry; model_registry.refresh(verbose=True)" || \
   echo "Model refresh skipped; using bundled model list."
 
 echo "Starting Robin: AI-Powered Dark Web OSINT Tool..."
-exec streamlit run ui.py --server.port=8501 --server.address=0.0.0.0
+exec streamlit run ui.py --server.port=8501 --server.address="${ROBIN_BIND_ADDRESS:-0.0.0.0}" --server.enableXsrfProtection=true --client.toolbarMode=minimal

@@ -24,6 +24,9 @@ from store import load_investigations
 from langchain_core.messages import HumanMessage, AIMessage
 from config import DEPTH_LIMITS, RobinConfig
 from health import check_llm_health, check_search_engines, check_tor_proxy
+from safe_markdown import safe_link, safe_md
+from search_coverage import coverage_warnings
+
 
 
 def _render_pipeline_error(stage: str, err: Exception) -> None:
@@ -455,10 +458,10 @@ def _render_investigation_body(inv):
     sources = inv.get("sources", [])
     with st.expander(f"🔗 Sources ({len(sources)} results)", expanded=False):
         for i, item in enumerate(sources, 1):
-            st.markdown(f"{i}. [{item.get('title', 'Untitled')}]({item.get('link', '')})")
+            st.markdown(f"{i}. " + safe_link(item.get('title', 'Untitled'), item.get('link', '')))
     st.subheader(":red[🔎 Findings]", anchor=None, divider="gray")
     summary = inv.get("summary", "") or ""
-    st.markdown(summary)
+    st.markdown(safe_md(summary))
     if summary:
         now = datetime.now().strftime("%Y-%m-%d_%H-%M-%S")
         b64 = base64.b64encode(summary.encode()).decode()
@@ -687,6 +690,12 @@ if _do_run:
 
     _tiles.finish(investigation)
 
+    # Before any branch that stops the page: a thin search must say so first.
+    for _warning in coverage_warnings(
+            investigation.search_stats, status=investigation.status,
+            max_results=max_results, results_count=len(investigation.results)):
+        st.warning("⚠️ " + _warning)
+
     if investigation.status == "engines_unreachable":
         _render_no_results(
             "No search engine answered, so nothing was searched.",
@@ -746,11 +755,11 @@ if _do_run:
             for i, item in enumerate(investigation.filtered, 1):
                 title = item.get("title", "Untitled")
                 link = item.get("link", "")
-                st.markdown(f"{i}. [{title}]({link})")
+                st.markdown(f"{i}. " + safe_link(title, link))
 
     with findings_placeholder.container():
         st.subheader(":red[🔎 Findings]", anchor=None, divider="gray")
-        st.markdown(investigation.summary)
+        st.markdown(safe_md(investigation.summary))
         now = datetime.now().strftime("%Y-%m-%d_%H-%M-%S")
         fname = f"summary_{now}.md"
         b64 = base64.b64encode(investigation.summary.encode()).decode()
