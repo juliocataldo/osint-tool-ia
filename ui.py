@@ -1,6 +1,5 @@
 
 import base64
-import re
 import streamlit as st
 import model_registry
 from contextlib import ExitStack
@@ -25,24 +24,9 @@ from store import load_investigations
 from langchain_core.messages import HumanMessage, AIMessage
 from config import DEPTH_LIMITS, RobinConfig
 from health import check_llm_health, check_search_engines, check_tor_proxy
+from safe_markdown import safe_link, safe_md
+from search_coverage import coverage_warnings
 
-
-# Conteudo scrapeado e o resumo do LLM sao nao confiaveis. Uma imagem remota no
-# markdown e carregada pelo navegador do analista FORA do Tor (vaza IP e prova
-# de leitura). Removemos imagens/HTML e so aceitamos links http(s).
-_MD_IMG = re.compile(r"!\[[^\]]*\]\([^)]*\)|<img[^>]*>|<[^>]+>", re.IGNORECASE)
-
-
-def safe_md(text) -> str:
-    return _MD_IMG.sub("[conteudo removido]", str(text or ""))
-
-
-def safe_link(title, link) -> str:
-    title = re.sub(r"[\[\]()]", "", safe_md(title))[:200] or "Untitled"
-    link = str(link or "")
-    if not re.match(r"^https?://[^\s)]+$", link):
-        return title
-    return f"[{title}]({link})"
 
 
 def _render_pipeline_error(stage: str, err: Exception) -> None:
@@ -705,6 +689,12 @@ if _do_run:
         _indicator.close()
 
     _tiles.finish(investigation)
+
+    # Before any branch that stops the page: a thin search must say so first.
+    for _warning in coverage_warnings(
+            investigation.search_stats, status=investigation.status,
+            max_results=max_results, results_count=len(investigation.results)):
+        st.warning("⚠️ " + _warning)
 
     if investigation.status == "engines_unreachable":
         _render_no_results(
