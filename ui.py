@@ -1,5 +1,6 @@
 
 import base64
+import re
 import streamlit as st
 import model_registry
 from contextlib import ExitStack
@@ -24,6 +25,24 @@ from store import load_investigations
 from langchain_core.messages import HumanMessage, AIMessage
 from config import DEPTH_LIMITS, RobinConfig
 from health import check_llm_health, check_search_engines, check_tor_proxy
+
+
+# Conteudo scrapeado e o resumo do LLM sao nao confiaveis. Uma imagem remota no
+# markdown e carregada pelo navegador do analista FORA do Tor (vaza IP e prova
+# de leitura). Removemos imagens/HTML e so aceitamos links http(s).
+_MD_IMG = re.compile(r"!\[[^\]]*\]\([^)]*\)|<img[^>]*>|<[^>]+>", re.IGNORECASE)
+
+
+def safe_md(text) -> str:
+    return _MD_IMG.sub("[conteudo removido]", str(text or ""))
+
+
+def safe_link(title, link) -> str:
+    title = re.sub(r"[\[\]()]", "", safe_md(title))[:200] or "Untitled"
+    link = str(link or "")
+    if not re.match(r"^https?://[^\s)]+$", link):
+        return title
+    return f"[{title}]({link})"
 
 
 def _render_pipeline_error(stage: str, err: Exception) -> None:
@@ -455,10 +474,10 @@ def _render_investigation_body(inv):
     sources = inv.get("sources", [])
     with st.expander(f"🔗 Sources ({len(sources)} results)", expanded=False):
         for i, item in enumerate(sources, 1):
-            st.markdown(f"{i}. [{item.get('title', 'Untitled')}]({item.get('link', '')})")
+            st.markdown(f"{i}. " + safe_link(item.get('title', 'Untitled'), item.get('link', '')))
     st.subheader(":red[🔎 Findings]", anchor=None, divider="gray")
     summary = inv.get("summary", "") or ""
-    st.markdown(summary)
+    st.markdown(safe_md(summary))
     if summary:
         now = datetime.now().strftime("%Y-%m-%d_%H-%M-%S")
         b64 = base64.b64encode(summary.encode()).decode()
@@ -746,11 +765,11 @@ if _do_run:
             for i, item in enumerate(investigation.filtered, 1):
                 title = item.get("title", "Untitled")
                 link = item.get("link", "")
-                st.markdown(f"{i}. [{title}]({link})")
+                st.markdown(f"{i}. " + safe_link(title, link))
 
     with findings_placeholder.container():
         st.subheader(":red[🔎 Findings]", anchor=None, divider="gray")
-        st.markdown(investigation.summary)
+        st.markdown(safe_md(investigation.summary))
         now = datetime.now().strftime("%Y-%m-%d_%H-%M-%S")
         fname = f"summary_{now}.md"
         b64 = base64.b64encode(investigation.summary.encode()).decode()
